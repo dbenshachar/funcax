@@ -3,6 +3,7 @@ import jax.numpy as jnp
 from funcax.types.array_types import Array
 
 from typing import Callable, Sequence
+from prettytable import PrettyTable
 
 class ChildrenParams:
     def __init__(self, params: "ParamTree"):
@@ -61,6 +62,53 @@ class ParamTree(dict):
         if name not in self:
             self[name] = init(key)
         return self[name]
+
+    @property
+    def param_count(self):
+        return sum(
+            int(param.size) for param in jax.tree_util.tree_leaves(self)
+        )
+
+
+    def display_params(self):
+        table = PrettyTable()
+        table.field_names = [
+            "Layer",
+            "Parameters",
+            "Sub-layers",
+            "Own count",
+            "Total count",
+        ]
+        table.align = "l"
+
+        def visit(tree: "ParamTree", name: str, depth: int):
+            parameters = []
+            own_count = 0
+            sublayers = []
+
+            for key, value in tree.items():
+                if isinstance(value, ParamTree):
+                    sublayers.append(key)
+                else:
+                    shape = tuple(value.shape)
+                    count = int(value.size)
+                    parameters.append(f"{key}: {shape}")
+                    own_count += count
+
+            table.add_row([
+                f"{'  ' * depth}{name}",
+                "\n".join(parameters) or "—",
+                ", ".join(sublayers) or "—",
+                f"{own_count:,}",
+                f"{tree.param_count:,}",
+            ])
+
+            for key, value in tree.items():
+                if isinstance(value, ParamTree):
+                    visit(value, key, depth + 1)
+
+        visit(self, "model", 0)
+        print(table)
 
 def make_param(key: Array, shape: Sequence[int], std: float | None = None):
     key, k = jax.random.split(key)
