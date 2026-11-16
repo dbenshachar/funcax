@@ -43,7 +43,7 @@ def make_transformer_layer(embed_dim: int, attn_heads: int, hidden_scale: int):
 def make_nlp_transformer(vocab:int, embed_dim: int, layers: int, attn_heads: int, hidden_scale: int):
     embed_apply, embed_init = make_embedding(vocab, embed_dim)
     rope_apply, rope_init = make_rotary_embedding()
-    out_apply, out_init = make_linear(embed_dim, vocab)
+    out_apply, out_init = make_linear(embed_dim, embed_dim)
     layer_apply, layer_init = make_transformer_layer(embed_dim, attn_heads, hidden_scale)
 
     def apply(params: ParamTree, array: Array, mask: Array | None = None):
@@ -78,7 +78,13 @@ def make_patch_embedding(img_size: int | tuple[int, ...], patch_size: int | tupl
     img_size = (img_size,) * ndim if isinstance(img_size, int) else tuple(img_size)
     num_patches = prod(int(s / p) for s, p in zip(img_size, patch_size))
 
-    proj_apply, proj_init = make_convolution(channels, embed_dim, patch_size)
+    proj_apply, proj_init = make_convolution(
+        channels,
+        embed_dim,
+        patch_size,
+        strides=patch_size,
+        padding="VALID",
+    )
 
     def apply(params: ParamTree, array: Array):
         out = proj_apply(params.children.proj, array)

@@ -4,6 +4,8 @@ from funcax.types.array_types import Array
 
 from typing import Callable, Sequence
 from prettytable import PrettyTable
+from pathlib import Path
+import pickle
 
 class ChildrenParams:
     def __init__(self, params: "ParamTree"):
@@ -109,6 +111,18 @@ class ParamTree(dict):
 
         visit(self, "model", 0)
         print(table)
+
+    def export_params(self, dest: str):
+        path = Path(dest)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("wb") as file:
+            pickle.dump(jax.device_get(self), file, protocol=pickle.HIGHEST_PROTOCOL)
+        return path
+
+def load_params(path: str) -> ParamTree:
+    with open(path, 'rb') as file:
+        params: ParamTree = pickle.load(file)
+    return params
 
 def make_param(key: Array, shape: Sequence[int], std: float | None = None):
     key, k = jax.random.split(key)

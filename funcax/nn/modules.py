@@ -73,13 +73,25 @@ def make_dropout(drop: float = 0.1):
 
     return apply, init
 
-def make_convolution(in_channels: int, out_channels: int, kernel_shape: Sequence[int]):
+def make_convolution(
+    in_channels: int,
+    out_channels: int,
+    kernel_shape: Sequence[int],
+    strides: Sequence[int] | None = None,
+    padding: str = "SAME",
+):
+    kernel_shape = tuple(kernel_shape)
+    strides = (1,) * len(kernel_shape) if strides is None else tuple(strides)
+
     def apply(params: ParamTree, array: Array):
-        return convolution(params, array)
+        return convolution(params, array, strides, padding)
 
     def init(key: Array):
         params = ParamTree()
-        key, params.W = make_param(key, (out_channels, in_channels, *kernel_shape))
+        key, params.W = make_param(
+            key,
+            (out_channels, in_channels, *kernel_shape),
+        )
         key, params.b = make_param(key, (out_channels,))
         return key, params
 

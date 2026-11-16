@@ -23,15 +23,23 @@ def lstm(params: ParamTree, array: Array, hidden: Array, state: Array):
     hidden = output_gate * tanh(params, state)
     return hidden, state
 
-def convolution(params: ParamTree, array: Array):
+def convolution(
+    params: ParamTree,
+    array: Array,
+    strides: tuple[int, ...],
+    padding: str = "SAME",
+):
     n = params.W.ndim - 2
+
     out = jax.lax.conv_general_dilated(
-        jnp.expand_dims(array, axis=0),
+        array,
         params.W,
-        (1,) * n,
-        "SAME"
+        strides,
+        padding,
     )
-    return out.squeeze(axis=0) + params.b.reshape((-1,) + (1,) * n)
+
+    bias = params.b.reshape((1, -1) + (1,) * n)
+    return out + bias
 
 def dropout(params: ParamTree, array: Array, drop: float = 0.1):
     if not params.training or drop == 0.0:
