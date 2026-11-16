@@ -18,12 +18,12 @@ def self_attention(
         hidden_dim: int,
         attn_heads: int,
         activation: Callable[[Array], Array],
-        hidden_scale: int = 1):
+        hidden_scale: int = 1,
+        head_split_callback: None | Callable[[Array], Array] = None):
 
     head_dim = hidden_dim // attn_heads
 
-    def apply(x: Array, mask: Array | None,
-            head_split_callback: None | Callable[[Array], Array]):
+    def apply(x: Array, mask: Array | None):
         out = linear(hidden_dim * 3)(x)
         out = layer_norm()(x)
 

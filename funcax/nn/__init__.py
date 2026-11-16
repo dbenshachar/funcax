@@ -7,4 +7,7 @@ from funcax.nn.modules import (
     linear,
     mlp,
     sequential,
+    glu,
 )
+from funcax.nn.embedding import embedding
+from funcax.nn.attention import self_attention, cross_attention

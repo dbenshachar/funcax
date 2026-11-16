@@ -79,3 +79,12 @@ def layer_norm():
         return layer_norm_fn(x, gamma, beta)
 
     return apply
+
+@module
+def glu(activation: Callable[[Array], Array]):
+    def apply(x: Array):
+        out = linear(x.shape[-1] * 2)(x)
+        out, gate = jnp.split(out, 2, axis=-1)
+        return out * activation(gate)
+
+    return apply
