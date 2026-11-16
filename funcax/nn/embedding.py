@@ -1,31 +1,25 @@
-from funcax.functional import embedding, sinusoidal_embedding, rotary_embedding
-from funcax.types import Array, ParamTree, make_param
+import jax
 
-def make_embedding(num_embeddings: int, embedding_dim: int):
-    def apply(params: ParamTree, array: Array):
-        return embedding(params, array)
+from funcax.functional import embedding as embedding_fn, sinusoidal_embedding as sinusoidal_embedding_fn, rotary_embedding as rotary_embedding_fn
+from funcax.types import Array
+from funcax.nn import module, parameter
 
-    def init(key: Array):
-        params = ParamTree()
-        key, params.E = make_param(key, (num_embeddings, embedding_dim), std=0.02)
-        return key, params
+@module
+def embedding(num_embeddings: int, embedding_dim: int):
+    def apply(x: Array):
+        embed = parameter((num_embeddings, embedding_dim), init_fn=jax.nn.initializers.normal(stddev=0.02))
+        return embedding_fn(x, embed)
 
-    return apply, init
+    return apply
 
-def make_sinusoidal_embedding():
-    def apply(params: ParamTree, array: Array):
-        return sinusoidal_embedding(params, array)
+def sinusoidal_embedding():
+    def apply(x: Array):
+        return sinusoidal_embedding_fn(x)
 
-    def init(key: Array):
-        return key, ParamTree()
+    return apply
 
-    return apply, init
+def rotary_embedding():
+    def apply(x: Array):
+        return rotary_embedding_fn(x)
 
-def make_rotary_embedding():
-    def apply(params: ParamTree, array: Array):
-        return rotary_embedding(params, array)
-
-    def init(key: Array):
-        return key, ParamTree()
-
-    return apply, init
+    return apply

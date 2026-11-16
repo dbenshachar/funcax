@@ -1,81 +1,61 @@
 import jax
 import jax.numpy as jnp
 
-from funcax.types import Array, ParamTree, make_param
-from funcax.functional import identity, linear, dropout, convolution, lstm, layer_norm
+from funcax.types import Array, ParamTree
+from funcax.functional import identity as identity_fn, linear as linear_fn, convolution as convolution_fn, layer_norm as layer_norm_fn
+
+from funcax.nn.module_cls import module, parameter
 
 from typing import Callable, Sequence
 
-type ModuleFn = Callable[
-    [],
-    tuple[
-        Callable[[ParamTree, Array], Array],
-        Callable[[Array], tuple[Array, ParamTree]],
-    ],
-]
+@module
+def identity():
+    def apply(x: Array):
+        return identity_fn(x)
 
-def make_identity():
-    def apply(params: ParamTree, array: Array):
-        return identity(params, array)
+    return apply
 
-    def init(_: Array):
-        return _, ParamTree()
-        
-    return apply, init
+@module
+def activation(activation: Callable[[Array], Array]):
+    def apply(x: Array):
+        return activation(x)
 
-def make_activation(activation: Callable[[ParamTree, Array], Array]):
-    def apply(params: ParamTree, array: Array):
-        return activation(params, array)
+    return apply
 
-    def init(_: Array):
-        return _, ParamTree()
-    
-    return apply, init
+@module
+def linear(dim: int):
+    weight_init = jax.nn.initializers.lecun_normal()
 
-def make_linear(in_dim: int, out_dim: int):
-    def apply(params: ParamTree, array: Array):
-        return linear(params, array)
+    def apply(x: Array):
+        W = parameter((x.shape[-1], dim), init_fn=weight_init)
+        b = parameter((dim,), init_fn=jax.nn.initializers.zeros)
+        return linear_fn(x, W, b)
 
-    def init(key: Array):
-        params = ParamTree()
-        key, params.W = make_param(key, (in_dim, out_dim))
-        key, params.b = make_param(key, (out_dim,))
-        return key, params
+    return apply
 
-    return apply, init
+@module
+def sequential(*modules):
+    def apply(x: Array):
+        for fn in modules:
+            x = fn(x)
+        return x
 
-def make_mlp(activation_factory: ModuleFn, in_dim: int, hidden_dim: int, out_dim: int):
-    dense1_apply, dense1_init = make_linear(in_dim, hidden_dim)
-    dense2_apply, dense2_init = make_linear(hidden_dim, out_dim)
-    activation_apply, activation_init = activation_factory()
+    return apply
 
-    def apply(params: ParamTree, array: Array):
-        out = dense1_apply(params.children.dense1, array)
-        out = activation_apply(params.children.activation, out)
-        out = dense2_apply(params.children.dense2, out)
-        return out
+@module
+def mlp(dim: int, activation_fn: Callable[[Array], Array], hidden_dim: int | None = None):
+    if hidden_dim is None:
+        hidden_dim = dim
 
-    def init(key: Array):
-        params = ParamTree()
-        key, params.children.dense1 = dense1_init(key)
-        key, params.children.activation = activation_init(key)
-        key, params.children.dense2 = dense2_init(key)
-        return key, params
+    def apply(x: Array):
+        fn = sequential(linear(hidden_dim), activation_fn, linear(dim))
+        return fn(x)
 
-    return apply, init
+    return apply
 
-def make_dropout(drop: float = 0.1):
-    def apply(params: ParamTree, array: Array):
-        return dropout(params, array, drop=drop)
-    
-    def init(_: Array):
-        return _, ParamTree()
-
-    return apply, init
-
-def make_convolution(
-    in_channels: int,
-    out_channels: int,
+@module
+def convolution(
+    channels: int,
     kernel_shape: Sequence[int],
     strides: Sequence[int] | None = None,
     padding: str = "SAME",
@@ -83,81 +63,19 @@ def make_convolution(
     kernel_shape = tuple(kernel_shape)
     strides = (1,) * len(kernel_shape) if strides is None else tuple(strides)
 
-    def apply(params: ParamTree, array: Array):
-        return convolution(params, array, strides, padding)
+    def apply(x: Array):
+        W = parameter((channels, x.shape[1], *kernel_shape))
+        b = parameter((channels,), init_fn=jax.nn.initializers.zeros)
+        return convolution_fn(x, W, b, strides, padding)
 
-    def init(key: Array):
-        params = ParamTree()
-        key, params.W = make_param(
-            key,
-            (out_channels, in_channels, *kernel_shape),
-        )
-        key, params.b = make_param(key, (out_channels,))
-        return key, params
+    return apply
 
-    return apply, init
+@module
+def layer_norm():
+    def apply(x: Array):
+        dim = x.shape[-1]
+        gamma = parameter((dim,), init_fn=jax.nn.initializers.ones,)
+        beta = parameter((dim,), init_fn=jax.nn.initializers.zeros,)
+        return layer_norm_fn(x, gamma, beta)
 
-def make_lstm(layers: int, in_dim: int, hidden_dim: int):
-    def apply(params: ParamTree, array: Array):
-        def step(memory: tuple[jnp.ndarray, jnp.ndarray], array: jnp.ndarray):
-            hidden, state = memory
-            new_hidden, new_state = [], []
-
-            for layer in range(layers):
-                h, c = lstm(getattr(params.children, f"lstm_{layer}"), array, hidden[layer], state[layer])
-                new_hidden.append(h)
-                new_state.append(c)
-                array = h if layer == 0 else array + h
-
-            hidden = jnp.stack(new_hidden)
-            state = jnp.stack(new_state)
-            return (hidden, state), array
-
-        hidden = jnp.stack([jnp.zeros_like(params[f"{layer}.b_f"]) for layer in range(layers)])
-        state = jnp.zeros_like(hidden)
-
-        _, out = jax.lax.scan(step, (hidden, state), array)
-        return out
-
-    def init(key: Array):
-        params = ParamTree()
-
-        for layer in range(layers):
-            layer_params = ParamTree()
-            layer_in_dim = in_dim if layer == 0 else hidden_dim
-            stacked_dim = layer_in_dim + hidden_dim
-
-            key, layer_params.W_f = make_param(key, (hidden_dim, stacked_dim))
-            key, layer_params.b_f = make_param(key, (hidden_dim,))
-
-            key, layer_params.W_i = make_param(key, (hidden_dim, stacked_dim))
-            key, layer_params.b_i = make_param(key, (hidden_dim,))
-
-            key, layer_params.W_c = make_param(key, (hidden_dim, stacked_dim))
-            key, layer_params.b_c = make_param(key, (hidden_dim,))
-
-            key, layer_params.W_o = make_param(key, (hidden_dim, stacked_dim))
-            key, layer_params.b_o = make_param(key, (hidden_dim,))
-
-            layer_params["forget_sigmoid"] = ParamTree()
-            layer_params["input_gate"] = ParamTree()
-            layer_params["state_tanh"] = ParamTree()
-            layer_params["output_sigmoid"] = ParamTree()
-
-            params[f"lstm_{layer}"] = layer_params
-
-        return key, params
-
-    return apply, init
-
-def make_layer_norm(dim: int):
-    def apply(params: ParamTree, array: Array):
-        return layer_norm(params, array)
-
-    def init(key: Array):
-        params = ParamTree()
-        params.gamma = jnp.ones((dim,))
-        params.beta = jnp.zeros((dim,))
-        return key, params
-
-    return apply, init
+    return apply

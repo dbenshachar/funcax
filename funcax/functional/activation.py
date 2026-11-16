@@ -2,20 +2,20 @@ import jax
 
 from funcax.types import Array, ParamTree
         
-def relu(_: ParamTree, array: Array):
-    return jax.nn.relu(array)
+def relu(x: Array):
+    return jax.nn.relu(x)
 
-def gelu(_: ParamTree, array: Array):
-    return jax.nn.gelu(array)
+def gelu(x: Array):
+    return jax.nn.gelu(x)
 
-def silu(_: ParamTree, array: Array):
-    return jax.nn.gelu(array)
+def silu(x: Array):
+    return jax.nn.gelu(x)
 
-def tanh(_: ParamTree, array: Array):
-    return jax.nn.tanh(array)
+def tanh(x: Array):
+    return jax.nn.tanh(x)
 
-def sigmoid(_: ParamTree, array: Array):
-    return jax.nn.sigmoid(array)
+def sigmoid(x: Array):
+    return jax.nn.sigmoid(x)
 
-def softmax(_: ParamTree, array: Array):
-    return jax.nn.softmax(array)
+def softmax(x: Array):
+    return jax.nn.softmax(x)

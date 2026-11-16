@@ -123,9 +123,3 @@ def load_params(path: str) -> ParamTree:
     with open(path, 'rb') as file:
         params: ParamTree = pickle.load(file)
     return params
-
-def make_param(key: Array, shape: Sequence[int], std: float | None = None):
-    key, k = jax.random.split(key)
-    scale = 1.0 / jnp.sqrt(shape[0]) if std is None else std
-    param = jax.random.normal(k, shape) * scale
-    return key, param
