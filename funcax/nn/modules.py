@@ -49,7 +49,8 @@ def mlp(dim: int, activation_fn: Callable[[Array], Array], hidden_dim: int | Non
 
     def apply(x: Array):
         fn = sequential(linear(hidden_dim), activation_fn, linear(dim))
-        return fn(x)
+        out = fn(x)
+        return out
 
     return apply
 

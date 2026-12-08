@@ -24,8 +24,8 @@ def self_attention(
     head_dim = hidden_dim // attn_heads
 
     def apply(x: Array, mask: Array | None):
-        out = linear(hidden_dim * 3)(x)
         out = layer_norm()(x)
+        out = linear(hidden_dim * 3)(out)
 
         q, k, v = jnp.split(out, 3, axis=-1)
         q, k, v = map(lambda x: split_heads(x, attn_heads, head_dim), (q, k, v))
@@ -53,9 +53,9 @@ def cross_attention(
 
     def apply(q: Array, kv: Array, mask: Array | None = None,
             head_split_callback: None | Callable[[Array], Array] = None):
+        q, kv = layer_norm()(q), layer_norm()(kv)
         q = linear(hidden_dim)(q)
         k, v = jnp.split(linear(hidden_dim * 2)(kv), 2, axis=-1)
-        q, k, v = layer_norm()(q), layer_norm()(k), layer_norm()(v)
 
         q, k, v = map(lambda x: split_heads(x, attn_heads, head_dim), (q, k, v))
         if head_split_callback is not None:
